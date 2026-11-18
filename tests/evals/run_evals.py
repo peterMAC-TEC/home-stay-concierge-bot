@@ -131,6 +131,8 @@ async def run(args: argparse.Namespace) -> int:
                     reply = await bot.handle(Message(channel="eval", guest_id=guest, text=say))
                 if args.verbose and buf.getvalue():
                     print(buf.getvalue(), end="")
+                if args.rpm and reply.calls:  # stay under a provider's requests/minute limit (not timed)
+                    await asyncio.sleep(reply.calls * 60 / args.rpm)
                 fails += [f"turn {i + 1}: {f}" for f in check(
                     turn.get("expect", {}), reply, bot.states[guest], store.get(), cap.lines)]  # fmt: skip
                 paths.append(reply.path)
@@ -172,6 +174,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--repeat", type=int, default=1)
+    p.add_argument("--rpm", type=int, default=0, help="pace model calls to N per minute (free tiers: 12)")
     p.add_argument("--only")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()

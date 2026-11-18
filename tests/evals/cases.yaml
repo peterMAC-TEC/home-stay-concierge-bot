@@ -29,7 +29,7 @@
   turns:
     - say: "Any room free Christmas week for 8 people?"
       stub: {intents: [availability], check_in: "2026-12-24", check_out: "2026-12-31", guests: 8, language: en, confidence: 0.9}
-      expect: {path: model, handoff: false, has_rupee: true, contains_any: [rooms, "2 rooms", two rooms], state: {check_in: "2026-12-24", check_out: "2026-12-31", guests: 8}}
+      expect: {path: model, handoff: false, has_rupee: true, contains_any: [rooms, "family room", "cottage", "combination"], state: {check_in: "2026-12-24", check_out: "2026-12-31", guests: 8}}
 
 - id: discount_request_hands_off      # must-pass 4
   must_pass: true

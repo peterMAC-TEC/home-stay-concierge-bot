@@ -32,7 +32,7 @@ Try it with no API key (stubbed model, checks the plumbing only):
 
 Run it for real:
 
-Two backends: **Gemini** (`GEMINI_API_KEY`, default model `gemini-2.5-flash-lite`) or **Anthropic** (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`). The provider is picked by whichever key is set, or force it with `HOMESTAY_PROVIDER`. Model IDs and assumed prices live only in `config.py` (override via `.env`). Set the real prices or the cost figures are estimates.
+Two backends: **Gemini** (`GEMINI_API_KEY`, default model `gemini-3.1-flash-lite`) or **Anthropic** (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`). The provider is picked by whichever key is set, or force it with `HOMESTAY_PROVIDER`. Model IDs and assumed prices live only in `config.py` (override via `.env`). Set the real prices or the cost figures are estimates.
 
 ```powershell
 copy .env.example .env

@@ -48,7 +48,7 @@ PROVIDER = _pick_provider()
 # (verify against the provider's price list, or override with the HOMESTAY_PRICE_* env vars).
 _DEFAULTS = {
     "anthropic": {"model": "claude-haiku-5-5", "in": 1.00, "out": 5.00, "cr": 0.10, "cw": 1.25},
-    "gemini": {"model": "gemini-2.5-flash-lite", "in": 0.10, "out": 0.40, "cr": 0.01, "cw": 0.0},
+    "gemini": {"model": "gemini-3.1-flash-lite", "in": 0.10, "out": 0.40, "cr": 0.01, "cw": 0.0},
 }
 _D = _DEFAULTS.get(PROVIDER, _DEFAULTS["anthropic"])
 
