@@ -50,11 +50,18 @@ def calendar_hint(today: date) -> str:
     return "; then ".join(out)
 
 
+def christmas_week(today: date) -> str:
+    """Next Christmas week (24-31 Dec), computed by code so the model never does date arithmetic."""
+    y = today.year if today <= date(today.year, 12, 31) else today.year + 1
+    return f"check_in {date(y, 12, 24)}, check_out {date(y, 12, 31)}"
+
+
 def build_user_message(text: str, state: State, today: date) -> str:
     history = "\n".join(f"{role}: {t}" for role, t in state.history) or "(none)"
     return (
         f"TODAY: {today} ({today.strftime('%A')})\n"
         f"UPCOMING WEEKENDS: {calendar_hint(today)}\n"
+        f"CHRISTMAS WEEK: {christmas_week(today)}\n"
         f"KNOWN STATE: {state.brief()}\n"
         f"RECENT MESSAGES:\n{history}\n"
         f"<guest_message>\n{text}\n</guest_message>"
@@ -64,7 +71,6 @@ def build_user_message(text: str, state: State, today: date) -> str:
 async def extract(client: LLMClient, text: str, state: State, today: date) -> Enquiry:
     res = await client.call(
         purpose="extract",
-        model=SETTINGS.model_extract,
         system=[cached(_system_text())],
         messages=[{"role": "user", "content": build_user_message(text, state, today)}],
         max_tokens=SETTINGS.extract_max_tokens,

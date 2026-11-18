@@ -89,7 +89,7 @@
 
 - id: past_dates_not_quoted
   turns:
-    - say: "Rates for 1 to 3 Nov for 2 people?"
+    - say: "Rates for 1 to 3 Nov 2026 for 2 people?"
       stub: {intents: [rates], check_in: "2026-11-01", check_out: "2026-11-03", guests: 2, language: en, confidence: 0.9}
       expect: {handoff: false, no_rupee: true, state: {check_in: null}}
 

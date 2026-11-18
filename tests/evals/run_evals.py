@@ -30,7 +30,7 @@ from homestay.engine.data import DataStore  # noqa: E402
 from homestay.fastpath.matcher import detect_lang  # noqa: E402
 from homestay.flow.conversation import Bot  # noqa: E402
 from homestay.guard.verify import verify  # noqa: E402
-from homestay.llm.factory import make_client  # noqa: E402
+from homestay.llm.factory import describe, make_client  # noqa: E402
 from homestay.metrics import Metrics, percentile  # noqa: E402
 from homestay.models import Message  # noqa: E402
 
@@ -109,7 +109,7 @@ async def run(args: argparse.Namespace) -> int:
     logging.getLogger("homestay.guard").addHandler(cap)
     logging.getLogger("homestay.guard").setLevel(logging.INFO)
 
-    mode = "DRY-RUN (stubbed model: plumbing only)" if args.dry_run else f"LIVE {config.SETTINGS.provider} ({config.SETTINGS.model_extract})"
+    mode = "DRY-RUN (stubbed model: plumbing only)" if args.dry_run else f"LIVE {describe(client)}"
     print(f"\nEval run: {mode}   today={config.today()}   cases={len(cases)} x repeat={args.repeat}\n")
     results: list[tuple[str, bool, bool, str, float, str]] = []
     for rep in range(args.repeat):
@@ -126,13 +126,15 @@ async def run(args: argparse.Namespace) -> int:
                         client.reply_overrides.append(turn["stub_reply"])
                 say = turn["say"] + (" " + "We love Coorg and plan to relax. " * turn["pad"] if turn.get("pad") else "")
                 cap.lines.clear()
+                n0 = len(metrics.calls)
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):  # silence the owner-handoff print
                     reply = await bot.handle(Message(channel="eval", guest_id=guest, text=say))
                 if args.verbose and buf.getvalue():
                     print(buf.getvalue(), end="")
-                if args.rpm and reply.calls:  # stay under a provider's requests/minute limit (not timed)
-                    await asyncio.sleep(reply.calls * 60 / args.rpm)
+                if args.tpm:  # stay under free-tier tokens/minute limits; the wait is not part of the timed reply
+                    used = sum(c.input_tokens + c.output_tokens for c in metrics.calls[n0:])
+                    await asyncio.sleep(max(0.0, used * 60 / args.tpm - reply.latency_ms / 1000))
                 fails += [f"turn {i + 1}: {f}" for f in check(
                     turn.get("expect", {}), reply, bot.states[guest], store.get(), cap.lines)]  # fmt: skip
                 paths.append(reply.path)
@@ -174,7 +176,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--repeat", type=int, default=1)
-    p.add_argument("--rpm", type=int, default=0, help="pace model calls to N per minute (free tiers: 12)")
+    p.add_argument("--tpm", type=int, default=0, help="pace to N model tokens/minute (Groq free: 8000 per model)")
     p.add_argument("--only")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()

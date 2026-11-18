@@ -55,7 +55,6 @@ async def write_reply(
 ) -> str:  # fmt: skip
     res = await client.call(
         purpose="reply",
-        model=SETTINGS.model_reply,
         system=[cached(static_prefix(data))],
         messages=[{"role": "user", "content": build_user_message(facts, state, text, lang, problems)}],
         max_tokens=SETTINGS.reply_max_tokens,

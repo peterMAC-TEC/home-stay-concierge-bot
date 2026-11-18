@@ -92,6 +92,12 @@ class Metrics:
             denom = reads + writes + ins
             out.append(f"cache: read={reads} write={writes} uncached_in={ins} tokens  "
                        f"hit rate={(reads / denom * 100) if denom else 0:.1f}% of input tokens")  # fmt: skip
+            by_model: dict[str, list[CallRecord]] = {}
+            for c in real:
+                by_model.setdefault(c.model, []).append(c)
+            out.append("calls by model: " + ", ".join(
+                f"{m} x{len(cs)} (p50 {percentile([c.latency_ms for c in cs], 50):.0f} ms, "
+                f"${sum(c.cost_usd for c in cs):.4f})" for m, cs in by_model.items()))  # fmt: skip
             for purpose in ("extract", "reply"):
                 lat = [c.latency_ms for c in real if c.purpose == purpose]
                 if lat:

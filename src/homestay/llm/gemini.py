@@ -1,4 +1,4 @@
-"""Gemini backend: same call() interface as LLMClient, plain REST over one pooled httpx client.
+"""Gemini backend: same call() interface as the others, plain REST over one pooled httpx client.
 
 Differences handled here: system prompt -> systemInstruction, forced tool call -> function calling
 mode ANY, thinking switched off via thinkingBudget=0, implicit caching reported by
@@ -15,8 +15,8 @@ from typing import Any
 
 import httpx
 
-from homestay.config import SETTINGS, Settings
-from homestay.llm.client import LLMResult, LLMUnavailable
+from homestay.config import SETTINGS, ModelSpec, Settings
+from homestay.llm.client import LLMResult, LLMUnavailable, cost_of
 from homestay.metrics import CallRecord, Metrics
 
 log = logging.getLogger("homestay.llm")
@@ -24,11 +24,13 @@ BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 
 class GeminiClient:
-    def __init__(self, metrics: Metrics, settings: Settings = SETTINGS) -> None:
+    def __init__(self, metrics: Metrics, settings: Settings = SETTINGS, spec: ModelSpec | None = None) -> None:
         key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
-            raise RuntimeError("GEMINI_API_KEY is not set (put it in .env), or run with --dry-run")
+            raise RuntimeError("GEMINI_API_KEY is not set")
         self.s, self.metrics = settings, metrics
+        self.spec = spec or ModelSpec("gemini", "gemini-3.1-flash-lite")
+        self.max_attempts = 2
         # One AsyncClient == one pooled connection set, reused for every call. Key is a header, never logged.
         self._http = httpx.AsyncClient(
             headers={"x-goog-api-key": key, "content-type": "application/json"},
@@ -43,10 +45,6 @@ class GeminiClient:
             await asyncio.wait_for(self._http.get(f"{BASE}/models", params={"pageSize": 1}), timeout=3)
         except Exception:  # noqa: BLE001 - best effort only
             pass
-
-    def _cost(self, i: int, o: int, cr: int) -> float:
-        s = self.s
-        return (i * s.price_in + o * s.price_out + cr * s.price_cache_read) / 1e6
 
     def _body(self, system, messages, max_tokens, temperature, tools, tool_choice) -> dict[str, Any]:
         gen: dict[str, Any] = {"maxOutputTokens": max_tokens}
@@ -70,14 +68,15 @@ class GeminiClient:
         return body
 
     async def call(
-        self, *, purpose: str, model: str, system: list[dict[str, Any]], messages: list[dict[str, Any]],
-        max_tokens: int, temperature: float, tools: list[dict[str, Any]] | None = None,
+        self, *, purpose: str, system: list[dict[str, Any]], messages: list[dict[str, Any]],
+        max_tokens: int, temperature: float, model: str | None = None, tools: list[dict[str, Any]] | None = None,
         tool_choice: dict[str, Any] | None = None, stub: Any = None,
     ) -> LLMResult:  # fmt: skip
         del stub
+        model = model or self.spec.model
         started = time.perf_counter()
         last_err: Exception | None = None
-        attempt = 0  # network attempts: first try plus ONE retry
+        attempt = 0  # network attempts
         for _ in range(4):  # extra loops only to drop a parameter the API rejected
             body = self._body(system, messages, max_tokens, temperature, tools, tool_choice)
             attempt += 1
@@ -88,11 +87,14 @@ class GeminiClient:
             except (TimeoutError, httpx.TransportError) as e:
                 last_err = e
                 log.warning("%s attempt %d failed: %s", purpose, attempt, type(e).__name__)
-                if attempt >= 2:
+                if attempt >= self.max_attempts:
                     break
                 await asyncio.sleep(self.s.retry_backoff_s)
                 continue
-            if resp.status_code == 400:
+            sc = resp.status_code
+            if sc == 429:  # quota: retrying the same model right away cannot help
+                raise LLMUnavailable(f"{purpose}: rate limited", rate_limited=True)
+            if sc == 400:
                 msg = resp.text.lower()
                 rejected = {p for p in self._optional if p in msg}
                 if rejected:
@@ -100,13 +102,13 @@ class GeminiClient:
                     attempt -= 1
                     log.warning("model rejected %s; sending requests without it from now on", sorted(rejected))
                     continue
-                raise LLMUnavailable(f"{purpose}: bad request: {resp.text[:200]}")
-            if resp.status_code in (401, 403):
-                raise LLMUnavailable(f"{purpose}: API key rejected (HTTP {resp.status_code})")
-            if resp.status_code >= 400:  # 429 / 5xx: worth one retry
-                last_err = RuntimeError(f"HTTP {resp.status_code}")
-                log.warning("%s attempt %d failed: HTTP %s", purpose, attempt, resp.status_code)
-                if attempt >= 2:
+                raise LLMUnavailable(f"{purpose}: bad request: {resp.text[:200]}", fatal=True)
+            if sc in (401, 403, 404):
+                raise LLMUnavailable(f"{purpose}: HTTP {sc} (key rejected or model unavailable)", fatal=True)
+            if sc >= 400:  # 5xx "high demand"
+                last_err = RuntimeError(f"HTTP {sc}")
+                log.warning("%s attempt %d failed: HTTP %s", purpose, attempt, sc)
+                if attempt >= self.max_attempts:
                     break
                 await asyncio.sleep(self.s.retry_backoff_s)
                 continue
@@ -119,7 +121,7 @@ class GeminiClient:
         i = max((u.get("promptTokenCount", 0) or 0) - cached, 0)
         o = (u.get("candidatesTokenCount", 0) or 0) + (u.get("thoughtsTokenCount", 0) or 0)
         rec = CallRecord(purpose, model, i, o, cached, 0, (time.perf_counter() - started) * 1000,
-                         self._cost(i, o, cached), attempts=attempt)  # fmt: skip
+                         cost_of(self.spec, i, o, cached), attempts=attempt)  # fmt: skip
         self.metrics.add_call(rec)
         cand = (data.get("candidates") or [{}])[0]
         parts = (cand.get("content") or {}).get("parts") or []

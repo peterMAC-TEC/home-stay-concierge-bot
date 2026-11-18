@@ -10,7 +10,7 @@ from datetime import date
 import httpx
 import pytest
 
-from homestay.config import SETTINGS
+from homestay.config import SETTINGS, ModelSpec
 from homestay.llm.client import LLMUnavailable, cached
 from homestay.llm.extract import extract
 from homestay.llm.gemini import GeminiClient
@@ -31,8 +31,8 @@ def reply_json(parts, finish="STOP", usage=None):
 def make(handler, monkeypatch, **settings):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     metrics = Metrics()
-    prices = dict(price_in=0.10, price_out=0.40, price_cache_read=0.01, price_cache_write=0.0)
-    c = GeminiClient(metrics, dataclasses.replace(SETTINGS, retry_backoff_s=0.0, **prices, **settings))
+    spec = ModelSpec("gemini", "gemini-2.5-flash-lite", 0.10, 0.40, 0.01, 0.0)
+    c = GeminiClient(metrics, dataclasses.replace(SETTINGS, retry_backoff_s=0.0, **settings), spec)
     c._http = httpx.AsyncClient(transport=httpx.MockTransport(handler), headers=c._http.headers)
     return c, metrics
 
@@ -126,7 +126,7 @@ async def test_one_retry_after_timeout_then_success(monkeypatch):
     assert (await call(c)).text == "ok" and n["calls"] == 2 and metrics.calls[0].attempts == 2
 
 
-@pytest.mark.parametrize("status", [429, 500, 503])
+@pytest.mark.parametrize("status", [500, 503])
 async def test_retryable_status_then_unavailable(monkeypatch, status):
     n = {"calls": 0}
 
@@ -140,6 +140,29 @@ async def test_retryable_status_then_unavailable(monkeypatch, status):
     assert n["calls"] == 2
 
 
+async def test_429_fails_over_immediately_and_is_flagged_rate_limited(monkeypatch):
+    n = {"calls": 0}
+
+    def handler(request):
+        n["calls"] += 1
+        return httpx.Response(429, json={"error": {"message": "quota"}})
+
+    c, _ = make(handler, monkeypatch)
+    with pytest.raises(LLMUnavailable) as e:
+        await call(c)
+    assert e.value.rate_limited and n["calls"] == 1  # no pointless retry on an exhausted quota
+
+
+async def test_missing_model_is_fatal_not_retried(monkeypatch):
+    def handler(request):
+        return httpx.Response(404, json={"error": {"message": "no longer available to new users"}})
+
+    c, _ = make(handler, monkeypatch)
+    with pytest.raises(LLMUnavailable) as e:
+        await call(c)
+    assert e.value.fatal
+
+
 async def test_bad_key_fails_fast_without_retry(monkeypatch):
     n = {"calls": 0}
 
@@ -148,7 +171,7 @@ async def test_bad_key_fails_fast_without_retry(monkeypatch):
         return httpx.Response(403, json={"error": {"message": "API key not valid"}})
 
     c, _ = make(handler, monkeypatch)
-    with pytest.raises(LLMUnavailable, match="API key"):
+    with pytest.raises(LLMUnavailable, match="key rejected"):
         await call(c)
     assert n["calls"] == 1
 

@@ -1,4 +1,4 @@
-"""All tunables. Model IDs live ONLY here (env-overridable)."""
+"""All tunables. Model IDs live ONLY here (env-overridable via HOMESTAY_CHAIN)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,6 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 TZ = ZoneInfo("Asia/Kolkata")
-
-
-def _env_float(name: str, default: float) -> float:
-    return float(os.environ.get(name, default))
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
@@ -31,33 +27,79 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
 load_dotenv()
 
 
-def _pick_provider() -> str:
-    """HOMESTAY_PROVIDER wins; otherwise whichever API key is present (Anthropic first)."""
-    if p := os.environ.get("HOMESTAY_PROVIDER"):
-        return p.lower()
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return "anthropic"
-    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
-        return "gemini"
-    return "anthropic"
+# ---- model chain: tried in order; a failing or rate-limited entry is skipped for a cooldown -------
+# Free-tier quotas are per model, so two Groq models give two token pools before Gemini is needed.
+# Format: provider:model,provider:model  (providers whose API key is missing are skipped)
+DEFAULT_CHAIN = (
+    "groq:openai/gpt-oss-120b,"
+    "groq:openai/gpt-oss-20b,"
+    "groq:qwen/qwen3.8-27b,"
+    "gemini:gemini-3.5-flash,"
+    "gemini:gemini-3.1-flash-lite,"
+    "anthropic:claude-haiku-5-5"
+)
 
-
-PROVIDER = _pick_provider()
-
-# Per-provider defaults. Model IDs live ONLY here; prices are USD per million tokens and ASSUMED
-# (verify against the provider's price list, or override with the HOMESTAY_PRICE_* env vars).
-_DEFAULTS = {
-    "anthropic": {"model": "claude-haiku-5-5", "in": 1.00, "out": 5.00, "cr": 0.10, "cw": 1.25},
-    "gemini": {"model": "gemini-3.1-flash-lite", "in": 0.10, "out": 0.40, "cr": 0.01, "cw": 0.0},
+KEY_ENV = {
+    "groq": ("GROQ_API_KEY",),
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "anthropic": ("ANTHROPIC_API_KEY",),
 }
-_D = _DEFAULTS.get(PROVIDER, _DEFAULTS["anthropic"])
+
+# USD per million tokens: (input, output, cached input, cache write). ASSUMED list prices used only
+# for the cost estimate (the free tiers cost nothing). Verify and edit; unknown models use DEFAULT_PRICE.
+PRICES: dict[str, tuple[float, float, float, float]] = {
+    "openai/gpt-oss-120b": (0.15, 0.60, 0.075, 0.0),
+    "openai/gpt-oss-20b": (0.075, 0.30, 0.0375, 0.0),
+    "qwen/qwen3.8-27b": (0.30, 0.60, 0.15, 0.0),
+    "gemini-3.5-flash": (0.30, 2.50, 0.03, 0.0),
+    "gemini-3.1-flash-lite": (0.10, 0.40, 0.01, 0.0),
+    "claude-haiku-5-5": (1.00, 5.00, 0.10, 1.25),
+}
+DEFAULT_PRICE = (1.00, 5.00, 0.10, 0.0)
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    provider: str
+    model: str
+    price_in: float = 1.0
+    price_out: float = 5.0
+    price_cache_read: float = 0.1
+    price_cache_write: float = 0.0
+    reasoning_effort: str | None = None  # Groq reasoning models: lowest setting that is allowed
+    reasoning_headroom: int = 0  # reasoning tokens count against max tokens; add room for them
+
+    @property
+    def label(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+
+def spec_for(provider: str, model: str) -> ModelSpec:
+    p = PRICES.get(model, DEFAULT_PRICE)
+    effort, headroom = None, 0
+    if provider == "groq" and model.startswith("openai/gpt-oss"):
+        effort, headroom = "low", 320
+    elif provider == "groq" and "qwen" in model:
+        effort = "none"
+    return ModelSpec(provider, model, p[0], p[1], p[2], p[3], effort, headroom)
+
+
+def has_key(provider: str) -> bool:
+    return any(os.environ.get(k) for k in KEY_ENV.get(provider, ()))
+
+
+def chain_specs() -> list[ModelSpec]:
+    raw = os.environ.get("HOMESTAY_CHAIN") or DEFAULT_CHAIN
+    out: list[ModelSpec] = []
+    for item in raw.split(","):
+        provider, _, model = item.strip().partition(":")
+        if provider in KEY_ENV and model and has_key(provider):
+            out.append(spec_for(provider, model))
+    return out
 
 
 @dataclass(frozen=True)
 class Settings:
-    provider: str = PROVIDER
-    model_extract: str = os.environ.get("HOMESTAY_MODEL_EXTRACT", _D["model"])
-    model_reply: str = os.environ.get("HOMESTAY_MODEL_REPLY", _D["model"])
     data_dir: Path = Path(os.environ.get("HOMESTAY_DATA_DIR", ROOT / "data"))
     log_dir: Path = Path(os.environ.get("HOMESTAY_LOG_DIR", ROOT / "logs"))
 
@@ -70,10 +112,10 @@ class Settings:
     max_msg_chars: int = 600
     history_len: int = 6
 
-    price_in: float = _env_float("HOMESTAY_PRICE_IN", _D["in"])
-    price_out: float = _env_float("HOMESTAY_PRICE_OUT", _D["out"])
-    price_cache_read: float = _env_float("HOMESTAY_PRICE_CACHE_READ", _D["cr"])
-    price_cache_write: float = _env_float("HOMESTAY_PRICE_CACHE_WRITE", _D["cw"])
+    # Cooldowns after a backend fails, so following messages skip it instead of waiting on it again.
+    cooldown_error_s: float = 20.0
+    cooldown_rate_limit_s: float = 30.0  # used when the provider gives no retry-after
+    cooldown_fatal_s: float = 600.0  # bad request / bad key: not going to fix itself
 
     # Weekday numbers (Mon=0) whose NIGHT is priced as a weekend night: Friday and Saturday.
     weekend_nights: frozenset[int] = frozenset({4, 5})
