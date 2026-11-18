@@ -17,7 +17,9 @@ _HINGLISH = {
     "hum", "humein", "chahiye", "karo", "kar", "sakte", "sakta", "milega", "milta", "khana",
     "nashta", "naashta", "ka", "ki", "ke", "se", "par", "kab", "kaise", "kahan", "lekin", "aur",
     "bhai", "ji", "namaste", "dena", "lana", "laa", "le", "jaa", "jana", "raat", "din", "kuttu",
-    "kutta", "kutte", "bataiye", "batao", "bata", "chalega",
+    "kutta", "kutte", "bataiye", "batao", "bata", "chalega", "ya", "koi", "ek", "liye", "chahenge",
+    "kaunsi", "kaun", "bhi", "honge", "kijiye", "karenge", "batayein", "aapko", "aapke", "aapka",
+    "hamare", "hamara", "kuch", "sab", "wapas", "jaldi", "dekh", "rahe", "rahi",
 }  # fmt: skip
 
 # Anything that needs dates, numbers, money, availability, a human, or owner judgement -> model path.

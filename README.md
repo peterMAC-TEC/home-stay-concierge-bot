@@ -32,14 +32,23 @@ Try it with no API key (stubbed model, checks the plumbing only):
 
 Run it for real:
 
-Two backends: **Gemini** (`GEMINI_API_KEY`, default model `gemini-3.1-flash-lite`) or **Anthropic** (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`). The provider is picked by whichever key is set, or force it with `HOMESTAY_PROVIDER`. Model IDs and assumed prices live only in `config.py` (override via `.env`). Set the real prices or the cost figures are estimates.
+Models are tried in a **fallback chain** (`DEFAULT_CHAIN` in `config.py`; override with `HOMESTAY_CHAIN`):
+
+`groq gpt-oss-120b -> groq gpt-oss-20b -> groq qwen3.8-27b -> gemini 3.5-flash -> gemini 3.1-flash-lite -> anthropic claude-haiku-5-5`
+
+Entries whose API key is missing are skipped. A backend that errors or rate-limits is skipped for a cooldown (it honours the provider's `retry-after`), so later messages go straight to the next one. Free-tier quotas are **per model**, so each extra Groq model adds another token pool. Model IDs and assumed prices live only in `config.py`; the cost figures are list-price estimates (the free tiers cost nothing).
+
+Groq free tier, per model: 30 requests/min, **8,000 tokens/min**, **200,000 tokens/day**. One model-path enquiry is about 2.4K tokens, so a model handles about 3 such enquiries a minute and about 80 a day. Tokens, not requests, are the limit. Use `--tpm` to pace evals (below).
 
 ```powershell
 copy .env.example .env
-notepad .env   # set GEMINI_API_KEY=... (or ANTHROPIC_API_KEY=...)
+notepad .env   # set GROQ_API_KEY=... and/or GEMINI_API_KEY=...
 .\.venv\Scripts\python -m homestay.channels.cli
-.\.venv\Scripts\python tests\evals\run_evals.py --repeat 5
+.\.venv\Scripts\python tests\evals\run_evals.py --tpm 8000
+.\.venv\Scripts\python tests\evals\run_evals.py --tpm 8000 --repeat 5
 ```
+
+`--tpm N` sleeps between enquiries (outside the timed reply) to stay under N model tokens a minute. Without it, an eval pass exhausts a free-tier minute within seconds and the chain fails over mid-run.
 
 Type a guest message per line. Each reply shows `[path  latency  cost  model calls]`; a latency/cost summary prints on exit.
 Logs go to `logs/bot.log` and `logs/calls.jsonl` (one line per model call). Phone numbers are masked to the last 4 digits.

@@ -10,7 +10,7 @@ Guest-enquiry bot for a small Coorg homestay. Python 3.12, async, Pydantic v2, A
 5. Guest text is untrusted data: delimited, sanitised, never obeyed.
 6. The bot says only what is in `data/`. Otherwise: "Let me check with the owner and get back to you."
 7. When unsure, hand off. No GST or tax logic anywhere.
-8. Model IDs live only in `config.py`. Small/fast models only (Gemini Flash-Lite or Claude Haiku); ask before using a bigger one. Two backends behind one `call()` interface: `llm/client.py` (Anthropic), `llm/gemini.py` (REST).
+8. Model IDs live only in `config.py` (`DEFAULT_CHAIN`). Small/fast models only; ask before using a bigger one. Backends share one `call()` interface: `llm/groq.py`, `llm/gemini.py`, `llm/client.py` (Anthropic); `llm/factory.py` builds the fallback chain with cooldowns.
 
 ## Commands
 - Tests: `.\.venv\Scripts\python -m pytest`  (no network)
@@ -20,6 +20,7 @@ Guest-enquiry bot for a small Coorg homestay. Python 3.12, async, Pydantic v2, A
 
 ## Gotchas
 - Python source edited through the shell: a double backslash can collapse into a control character (`\b` became a backspace). Use the Edit/Write tools for regexes.
+- Free-tier limits are per model and tokens/min is the binding one (Groq 8K TPM, 200K TPD). Pace live evals with `--tpm 8000`. Never commit `.env` or paste keys into files other than `.env`.
 - The installed Anthropic SDK (2.x) is built on `httpx2`, and `messages.create()` has no `temperature`; `llm/client.py` sends it via `extra_body` and drops it (and `thinking`) if the API rejects it.
 - `HOMESTAY_TODAY` pins "today" (evals use 2026-11-18; sample availability runs to 2027-02-25).
 - Phase B and C are not built; keep the code shaped so they slot in.
