@@ -31,10 +31,33 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
 load_dotenv()
 
 
+def _pick_provider() -> str:
+    """HOMESTAY_PROVIDER wins; otherwise whichever API key is present (Anthropic first)."""
+    if p := os.environ.get("HOMESTAY_PROVIDER"):
+        return p.lower()
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+        return "gemini"
+    return "anthropic"
+
+
+PROVIDER = _pick_provider()
+
+# Per-provider defaults. Model IDs live ONLY here; prices are USD per million tokens and ASSUMED
+# (verify against the provider's price list, or override with the HOMESTAY_PRICE_* env vars).
+_DEFAULTS = {
+    "anthropic": {"model": "claude-haiku-5-5", "in": 1.00, "out": 5.00, "cr": 0.10, "cw": 1.25},
+    "gemini": {"model": "gemini-2.5-flash-lite", "in": 0.10, "out": 0.40, "cr": 0.01, "cw": 0.0},
+}
+_D = _DEFAULTS.get(PROVIDER, _DEFAULTS["anthropic"])
+
+
 @dataclass(frozen=True)
 class Settings:
-    model_extract: str = os.environ.get("HOMESTAY_MODEL_EXTRACT", "claude-haiku-5-5")
-    model_reply: str = os.environ.get("HOMESTAY_MODEL_REPLY", "claude-haiku-5-5")
+    provider: str = PROVIDER
+    model_extract: str = os.environ.get("HOMESTAY_MODEL_EXTRACT", _D["model"])
+    model_reply: str = os.environ.get("HOMESTAY_MODEL_REPLY", _D["model"])
     data_dir: Path = Path(os.environ.get("HOMESTAY_DATA_DIR", ROOT / "data"))
     log_dir: Path = Path(os.environ.get("HOMESTAY_LOG_DIR", ROOT / "logs"))
 
@@ -47,11 +70,10 @@ class Settings:
     max_msg_chars: int = 600
     history_len: int = 6
 
-    # USD per million tokens. ASSUMED (Haiku-class list prices) - verify against your price list.
-    price_in: float = _env_float("HOMESTAY_PRICE_IN", 1.00)
-    price_out: float = _env_float("HOMESTAY_PRICE_OUT", 5.00)
-    price_cache_read: float = _env_float("HOMESTAY_PRICE_CACHE_READ", 0.10)
-    price_cache_write: float = _env_float("HOMESTAY_PRICE_CACHE_WRITE", 1.25)
+    price_in: float = _env_float("HOMESTAY_PRICE_IN", _D["in"])
+    price_out: float = _env_float("HOMESTAY_PRICE_OUT", _D["out"])
+    price_cache_read: float = _env_float("HOMESTAY_PRICE_CACHE_READ", _D["cr"])
+    price_cache_write: float = _env_float("HOMESTAY_PRICE_CACHE_WRITE", _D["cw"])
 
     # Weekday numbers (Mon=0) whose NIGHT is priced as a weekend night: Friday and Saturday.
     weekend_nights: frozenset[int] = frozenset({4, 5})

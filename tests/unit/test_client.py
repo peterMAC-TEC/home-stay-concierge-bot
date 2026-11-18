@@ -30,7 +30,8 @@ def message(content, usage=None, stop="end_turn"):
 def make(handler, monkeypatch, **settings):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     metrics = Metrics()
-    c = LLMClient(metrics, dataclasses.replace(SETTINGS, retry_backoff_s=0.0, **settings))
+    prices = dict(price_in=1.0, price_out=5.0, price_cache_read=0.10, price_cache_write=1.25)
+    c = LLMClient(metrics, dataclasses.replace(SETTINGS, retry_backoff_s=0.0, **prices, **settings))
     c._c = anthropic.AsyncAnthropic(
         api_key="t", max_retries=0, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
     )

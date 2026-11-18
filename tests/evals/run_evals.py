@@ -30,8 +30,7 @@ from homestay.engine.data import DataStore  # noqa: E402
 from homestay.fastpath.matcher import detect_lang  # noqa: E402
 from homestay.flow.conversation import Bot  # noqa: E402
 from homestay.guard.verify import verify  # noqa: E402
-from homestay.llm.client import LLMClient  # noqa: E402
-from homestay.llm.stub import StubClient  # noqa: E402
+from homestay.llm.factory import make_client  # noqa: E402
 from homestay.metrics import Metrics, percentile  # noqa: E402
 from homestay.models import Message  # noqa: E402
 
@@ -104,13 +103,13 @@ async def run(args: argparse.Namespace) -> int:
         cases = [c for c in cases if c["id"] in args.only.split(",")]
     metrics = Metrics(log_file=None if args.dry_run else config.SETTINGS.log_dir / "calls.jsonl")
     store = DataStore(config.SETTINGS.data_dir)
-    client = StubClient(metrics) if args.dry_run else LLMClient(metrics)
+    client = make_client(metrics, args.dry_run)
     await client.warm()
     cap = _Capture()
     logging.getLogger("homestay.guard").addHandler(cap)
     logging.getLogger("homestay.guard").setLevel(logging.INFO)
 
-    mode = "DRY-RUN (stubbed model: plumbing only)" if args.dry_run else f"LIVE ({config.SETTINGS.model_extract})"
+    mode = "DRY-RUN (stubbed model: plumbing only)" if args.dry_run else f"LIVE {config.SETTINGS.provider} ({config.SETTINGS.model_extract})"
     print(f"\nEval run: {mode}   today={config.today()}   cases={len(cases)} x repeat={args.repeat}\n")
     results: list[tuple[str, bool, bool, str, float, str]] = []
     for rep in range(args.repeat):

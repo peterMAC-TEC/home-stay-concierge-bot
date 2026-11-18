@@ -32,9 +32,11 @@ Try it with no API key (stubbed model, checks the plumbing only):
 
 Run it for real:
 
+Two backends: **Gemini** (`GEMINI_API_KEY`, default model `gemini-2.5-flash-lite`) or **Anthropic** (`ANTHROPIC_API_KEY`, default `claude-haiku-5-5`). The provider is picked by whichever key is set, or force it with `HOMESTAY_PROVIDER`. Model IDs and assumed prices live only in `config.py` (override via `.env`). Set the real prices or the cost figures are estimates.
+
 ```powershell
 copy .env.example .env
-# edit .env and set ANTHROPIC_API_KEY=...
+notepad .env   # set GEMINI_API_KEY=... (or ANTHROPIC_API_KEY=...)
 .\.venv\Scripts\python -m homestay.channels.cli
 .\.venv\Scripts\python tests\evals\run_evals.py --repeat 5
 ```
@@ -93,7 +95,7 @@ Open the CSVs in Excel. Everything is validated at startup, and again on file ch
 - `guard/verify.py` checks every amount, date, night count and room count in a model reply against the facts. Mismatch, one retry, then handoff. It also blocks claims that GST/tax is added or included, and any discount talk.
 - The model never sees `discounts.csv` or the owner's number (a test asserts the request body).
 - Guest text is delimited in `<guest_message>` tags, stripped of `<` `>` and control characters, capped at 600 characters, and screened for injection phrases (flagged ones skip the model entirely).
-- Model path is two sequential Haiku calls (extract, reply). A third happens only when verification rejects a reply.
+- Model path is two sequential small-model calls (extract, reply). A third happens only when verification rejects a reply.
 - 4 s hard timeout per call, one retry; on failure the guest gets the safe holding message and the owner gets a handoff.
 
 ## Interpretations I made (tell me if any is wrong)

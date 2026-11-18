@@ -12,8 +12,7 @@ from datetime import date
 from homestay import config
 from homestay.engine.data import DataError, DataStore
 from homestay.flow.conversation import Bot
-from homestay.llm.client import LLMClient
-from homestay.llm.stub import StubClient
+from homestay.llm.factory import make_client
 from homestay.metrics import Metrics
 from homestay.models import Message
 
@@ -49,13 +48,14 @@ async def amain(args: argparse.Namespace) -> int:
         return 2
     metrics = Metrics(log_file=config.SETTINGS.log_dir / "calls.jsonl")
     try:
-        client = StubClient(metrics) if args.dry_run else LLMClient(metrics)
+        client = make_client(metrics, args.dry_run)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     await client.warm()
     bot = Bot(client, store, CliChannel(), metrics, today=config.today)
-    mode = "DRY-RUN (stubbed model)" if args.dry_run else "LIVE"
+    s = config.SETTINGS
+    mode = "DRY-RUN (stubbed model)" if args.dry_run else f"LIVE {s.provider}:{s.model_reply}"
     print(f"Coorg Homestay Concierge [{mode}] today={config.today()}  - type a guest message, Ctrl+Z/Ctrl+D to quit")
 
     loop = asyncio.get_running_loop()
