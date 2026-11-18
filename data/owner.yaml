@@ -1,0 +1,7 @@
+# Read by code only. Never sent to the model.
+owner_name: Ravi
+owner_phone: "+91 98450 00000"
+property_name: Misty Ridge Homestay
+timezone: Asia/Kolkata
+floor_price_percent: 85      # phase B: lowest total, as % of list price
+hold_ttl_minutes: 120        # phase B

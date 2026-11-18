@@ -1,0 +1,4 @@
+rule_id,condition,discount_percent,max_total_discount_percent,stackable
+LONG3,nights>=3,5,10,true
+LONG5,nights>=5,8,10,true
+OFFSEASON,season==off,10,15,false

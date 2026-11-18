@@ -1,0 +1,11 @@
+kind,name,start,end
+season,regular,2026-02-01,2026-05-31
+season,off,2026-06-01,2026-09-30
+season,peak,2026-10-01,2027-01-31
+season,regular,2027-02-01,2027-05-31
+season,off,2027-06-01,2027-09-30
+season,peak,2027-10-01,2028-01-31
+holiday,Diwali,2026-11-07,2026-11-11
+holiday,Christmas-New Year,2026-12-24,2027-01-01
+holiday,Diwali,2027-10-28,2027-11-01
+holiday,Christmas-New Year,2027-12-24,2028-01-01

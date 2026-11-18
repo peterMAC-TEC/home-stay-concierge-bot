@@ -1,0 +1,5 @@
+room_id,name,type,capacity
+D1,Jasmine Room,double,2
+D2,Cardamom Room,double,2
+F1,Family Room,family,6
+C1,Coffee Cottage,cottage,4
