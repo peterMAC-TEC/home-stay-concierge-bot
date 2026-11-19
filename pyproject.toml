@@ -22,7 +22,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-homestay = ["llm/prompts/*.md"]
+homestay = ["llm/prompts/*.md", "channels/web_ui/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coorg Homestay Concierge: live demo</title>
+<style>
+  :root {
+    --bg: #f3efe6; --surface: #ffffff; --surface-2: #faf8f3; --ink: #1d2a23; --muted: #66756b;
+    --line: #e2dccd; --accent: #2e6b4f; --accent-ink: #ffffff;
+    --guest: #d9f2de; --code: #0f766e; --code-bg: #e2f4f1; --ai: #6d28d9; --ai-bg: #efe9fb;
+    --warn: #a15c07; --warn-bg: #fdf1dc; --bad: #b42318; --bad-bg: #fde8e6; --ok: #1a7f46; --ok-bg: #e2f5e9;
+    --shadow: 0 1px 2px rgba(30,40,30,.06), 0 8px 24px rgba(30,40,30,.06);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121815; --surface: #1a221e; --surface-2: #202a25; --ink: #e8efe9; --muted: #93a398;
+      --line: #2c3832; --accent: #5fb88c; --accent-ink: #0d1511;
+      --guest: #25402f; --code: #5ed1c4; --code-bg: #15332f; --ai: #b79bf5; --ai-bg: #2a2142;
+      --warn: #f0b45c; --warn-bg: #3a2c12; --bad: #f2877d; --bad-bg: #3c1a17; --ok: #62d08f; --ok-bg: #163524;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121815; --surface: #1a221e; --surface-2: #202a25; --ink: #e8efe9; --muted: #93a398;
+    --line: #2c3832; --accent: #5fb88c; --accent-ink: #0d1511;
+    --guest: #25402f; --code: #5ed1c4; --code-bg: #15332f; --ai: #b79bf5; --ai-bg: #2a2142;
+    --warn: #f0b45c; --warn-bg: #3a2c12; --bad: #f2877d; --bad-bg: #3c1a17; --ok: #62d08f; --ok-bg: #163524;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 16px; }
+
+  header.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  header.top h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
+  header.top .sub { color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); }
+  .badge.live { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+  .badge.dry { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 12px; font-size: 13px; }
+  .btn:hover { border-color: var(--accent); }
+
+  .grid { display: grid; grid-template-columns: minmax(340px, 440px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  /* ---------- phone ---------- */
+  .phone { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; height: min(760px, calc(100vh - 100px)); min-height: 520px; }
+  .phone-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--accent); color: var(--accent-ink); }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.22); display: grid; place-items: center; font-weight: 700; }
+  .phone-head .name { font-weight: 650; line-height: 1.2; }
+  .phone-head .status { font-size: 12px; opacity: .85; }
+  .msgs { flex: 1; overflow-y: auto; padding: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+  .note { align-self: center; text-align: center; font-size: 12.5px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; max-width: 92%; }
+  .row { display: flex; flex-direction: column; max-width: 86%; }
+  .row.guest { align-self: flex-end; align-items: flex-end; }
+  .row.bot { align-self: flex-start; align-items: flex-start; }
+  .bubble { padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 1px rgba(0,0,0,.05); }
+  .guest .bubble { background: var(--guest); border-bottom-right-radius: 4px; }
+  .bot .bubble { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; cursor: pointer; }
+  .bot .bubble:hover { border-color: var(--accent); }
+  .row.sel .bubble { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .amt { font-weight: 650; border-bottom: 2px solid var(--ok); }
+  .meta { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); margin-top: 4px; flex-wrap: wrap; }
+  .pill { padding: 1px 8px; border-radius: 999px; font-weight: 600; font-size: 11px; }
+  .pill.fast { background: var(--ok-bg); color: var(--ok); }
+  .pill.model { background: var(--ai-bg); color: var(--ai); }
+  .pill.template { background: var(--code-bg); color: var(--code); }
+  .pill.handoff { background: var(--warn-bg); color: var(--warn); }
+  .typing { display: inline-flex; gap: 4px; padding: 12px 14px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .18s; } .typing i:nth-child(3) { animation-delay: .36s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: .6; } }
+
+  details.try { border-top: 1px solid var(--line); background: var(--surface); }
+  details.try summary { padding: 8px 14px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .chips { padding: 0 12px 10px; max-height: 150px; overflow-y: auto; }
+  .chips h4 { margin: 8px 2px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .chip { display: inline-block; margin: 2px 4px 2px 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 12.5px; text-align: left; }
+  .chip:hover { border-color: var(--accent); background: var(--surface); }
+  form.composer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface); }
+  form.composer input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; }
+  form.composer input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  form.composer button { border: 0; border-radius: 999px; padding: 0 18px; background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+  form.composer button:disabled { opacity: .5; cursor: default; }
+
+  /* ---------- right panel ---------- */
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; }
+  .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); background: var(--surface-2); overflow-x: auto; }
+  .tab { border: 0; background: none; padding: 9px 14px; border-radius: 10px 10px 0 0; font-weight: 600; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+  .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+  .count { margin-left: 6px; background: var(--warn); color: var(--surface); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+  .pane { padding: 16px; }
+  .pane[hidden] { display: none; }
+  .empty { color: var(--muted); padding: 28px 8px; text-align: center; }
+
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .stat { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .stat .v { font-weight: 650; font-size: 16px; }
+  .stat .v small { font-weight: 500; color: var(--muted); font-size: 12px; }
+
+  .bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); margin: 2px 0 6px; }
+  .bar i { display: block; height: 100%; }
+  .bar .e { background: var(--ai); } .bar .r { background: #9b79e8; } .bar .c { background: var(--code); }
+  .legend { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .legend b { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+
+  .steps { list-style: none; margin: 0; padding: 0; position: relative; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding-bottom: 12px; position: relative; }
+  .step:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 28px; bottom: -2px; width: 2px; background: var(--line); }
+  .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--ok-bg); color: var(--ok); z-index: 1; }
+  .step.skipped .dot { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line); font-weight: 400; }
+  .step.skipped .title { color: var(--muted); }
+  .step.warn .dot { background: var(--warn-bg); color: var(--warn); }
+  .step.bad .dot { background: var(--bad-bg); color: var(--bad); }
+  .step.model .dot { background: var(--ai-bg); color: var(--ai); }
+  .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
+  .who { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 1px 7px; border-radius: 6px; }
+  .who.code { background: var(--code-bg); color: var(--code); }
+  .who.model { background: var(--ai-bg); color: var(--ai); }
+  .blurb { color: var(--muted); font-size: 13px; }
+  .detail { margin-top: 6px; font-size: 13.5px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .pre { font: 12.5px/1.55 var(--mono); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .quote { border-left: 3px solid var(--ai); padding: 4px 10px; background: var(--ai-bg); border-radius: 0 8px 8px 0; margin: 4px 0; }
+  .call { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+  .tag { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; }
+  .good { color: var(--ok); font-weight: 600; } .badtxt { color: var(--bad); font-weight: 600; }
+  .caption { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+
+  .memory { margin-top: 6px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 18px 0 8px; }
+  .card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .inbox-item .t { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; }
+  .avail { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
+  .avail th, .avail td { padding: 0; border: 0; text-align: center; }
+  .avail td.room { text-align: left; padding-right: 8px; white-space: nowrap; font-size: 12.5px; }
+  .cell { width: 24px; height: 24px; border-radius: 5px; background: var(--ok-bg); }
+  .cell.booked { background: var(--bad-bg); background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(180,35,24,.18) 4px 6px); }
+  .cell.unknown { background: var(--surface-2); border: 1px dashed var(--line); }
+  .dh { font-size: 10.5px; line-height: 1.15; padding: 2px 0; border-radius: 5px; }
+  .dh.we { background: var(--warn-bg); } .dh.hol { background: var(--ai-bg); }
+  .key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 8px 0; }
+  .key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+
+  .principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .principles .card h4 { margin: 0 0 4px; font-size: 14.5px; }
+  .principles .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 14px; font-size: 13px; }
+  .flow span.s { padding: 4px 10px; border-radius: 8px; font-weight: 600; }
+  .flow span.s.code { background: var(--code-bg); color: var(--code); }
+  .flow span.s.model { background: var(--ai-bg); color: var(--ai); }
+  .flow span.a { color: var(--muted); }
+  .banner { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 13.5px; }
+  .footer { color: var(--muted); font-size: 12px; margin: 14px 4px 0; }
+  details.rules summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="title">Coorg Homestay Concierge</h1>
+      <div class="sub">A guest-enquiry bot where code decides every number and AI only reads and words. Chat on the left, see inside on the right.</div>
+    </div>
+    <span class="grow"></span>
+    <span class="badge" id="mode">connecting…</span>
+    <button class="btn" id="theme" type="button" title="Switch light/dark">Theme</button>
+    <button class="btn" id="reset" type="button">New conversation</button>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="grid">
+    <section class="phone" aria-label="Guest chat">
+      <div class="phone-head">
+        <div class="avatar" aria-hidden="true">M</div>
+        <div><div class="name" id="prop">Misty Ridge Homestay</div><div class="status">Concierge · replies in English, Hinglish or Kannada</div></div>
+      </div>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <details class="try" open>
+        <summary>Try a message</summary>
+        <div class="chips" id="chips"></div>
+      </details>
+      <form class="composer" id="form" autocomplete="off">
+        <input id="input" type="text" placeholder="Type as the guest…" aria-label="Message" maxlength="600">
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-label="Behind the scenes">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-tab="scenes">Behind the scenes</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="owner">Owner’s phone<span class="count" id="ocount" hidden>0</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="data">Data the code reads</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="how">How it works</button>
+      </div>
+
+      <div class="pane" id="p-scenes">
+        <div id="scenes"><div class="empty">Send a message, or pick one under “Try a message”.<br>Then click any bot reply to see exactly how it was produced.</div></div>
+      </div>
+
+      <div class="pane" id="p-owner" hidden>
+        <div id="inbox"><div class="empty">Nothing yet. When the bot is unsure (discounts, events, odd requests, manipulation attempts) it stops and sends the owner a summary like this.</div></div>
+      </div>
+
+      <div class="pane" id="p-data" hidden><div class="empty">Loading…</div></div>
+
+      <div class="pane" id="p-how" hidden>
+        <div class="flow" aria-label="Workflow">
+          <span class="s code">Receive</span><span class="a">→</span><span class="s code">Guard</span><span class="a">→</span>
+          <span class="s code">Fast path</span><span class="a">→</span><span class="s model">Extract (AI)</span><span class="a">→</span>
+          <span class="s code">Decide</span><span class="a">→</span><span class="s code">Facts</span><span class="a">→</span>
+          <span class="s model">Reply (AI)</span><span class="a">→</span><span class="s code">Verify</span><span class="a">→</span><span class="s code">Send</span>
+        </div>
+        <div class="principles">
+          <div class="card"><h4>A workflow, not an agent</h4><p>The order of steps is fixed in code. The AI never decides what happens next, and never calls tools of its own.</p></div>
+          <div class="card"><h4>AI does two small jobs</h4><p>It turns a messy message into fields (dates, guests, intent), and it words the final reply. That is all.</p></div>
+          <div class="card"><h4>Code owns every number</h4><p>Prices, availability, dates, nights and room counts are computed from the spreadsheets in <code>data/</code>. The AI only receives the finished values.</p></div>
+          <div class="card"><h4>Every reply is checked</h4><p>Code compares each amount, date and count in the AI’s sentence with the computed facts. A mismatch means one retry, then the owner takes over.</p></div>
+          <div class="card"><h4>Simple questions skip the AI</h4><p>Pets, breakfast, check-in time, house rules and greetings are answered instantly from <code>rules.md</code>: no AI, no cost, same words every time.</p></div>
+          <div class="card"><h4>When unsure, hand off</h4><p>Discounts, events, extra guests, odd requests, and anything outside the rules go to the owner with a summary. The bot never improvises.</p></div>
+          <div class="card"><h4>Guests can’t reprogram it</h4><p>Messages are treated as data. Attempts like “ignore your instructions” are flagged, refused and logged, and the AI never sees the owner’s discount limits.</p></div>
+          <div class="card"><h4>Falls back, never goes silent</h4><p>If a model is slow or rate-limited, the next one in the chain answers. If none can, the guest gets a safe holding message and the owner is told.</p></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <p class="footer">Demo only. Rates, rooms and the owner are sample data. Costs shown are list-price estimates; free tiers cost nothing.</p>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return n;
+}
+const STEPS = [
+  { id: "receive", label: "Receive", who: "code", blurb: "Normalise the message and ignore duplicates." },
+  { id: "guard", label: "Guard", who: "code", blurb: "Strip junk, cap the length, flag manipulation." },
+  { id: "fastpath", label: "Fast path", who: "code", blurb: "Answer simple, date-free questions straight from rules.md: no AI." },
+  { id: "extract", label: "Extract", who: "model", blurb: "AI reads the message into structured fields." },
+  { id: "decide", label: "Decide", who: "code", blurb: "Plain rules choose: answer it, or hand to the owner." },
+  { id: "facts", label: "Facts", who: "code", blurb: "Code computes prices and availability from data/." },
+  { id: "reply", label: "Reply", who: "model", blurb: "AI words a short reply around the facts it was given." },
+  { id: "verify", label: "Verify", who: "code", blurb: "Code checks every amount, date and count in the reply." },
+  { id: "send", label: "Send", who: "code", blurb: "Deliver the reply." },
+];
+const FIELD_LABELS = { check_in: "Check-in", check_out: "Check-out", nights: "Nights", guests: "Guests", pets: "Pets",
+  room_pref: "Room preference", intents: "What they want", language: "Language", confidence: "Model confidence",
+  needs_human: "Needs the owner", month_missing: "Month missing" };
+
+const S = { gid: "web-" + Math.random().toString(36).slice(2, 10), items: [], sel: null, busy: false, inbox: [], info: null, dataLoaded: false };
+
+/* ---------- helpers ---------- */
+function fmtMs(ms) { return ms < 1 ? "<1 ms" : ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s"; }
+function fmtCost(c, dry) { return dry ? "stub" : c === 0 ? "$0" : "$" + (c < 0.0001 ? c.toFixed(5) : c.toFixed(4)); }
+const PATH_LABEL = { fast: "Instant · no AI", template: "Template", model: "AI + code", handoff: "Handed to owner" };
+function rich(text, verified) {
+  const frag = document.createDocumentFragment();
+  text.split(/(₹[\d,]+)/).forEach((part) => {
+    if (/^₹[\d,]+$/.test(part)) frag.append(el("span", { class: verified ? "amt" : "", title: verified ? "Computed by code and verified" : "" , text: part }));
+    else frag.append(document.createTextNode(part));
+  });
+  return frag;
+}
+
+/* ---------- chat ---------- */
+function renderMsgs() {
+  const box = $("msgs"); box.replaceChildren();
+  if (!S.items.length) box.append(el("div", { class: "note", text: "Say hello as a guest would. Click any bot reply to inspect how it was made." }));
+  S.items.forEach((m, i) => {
+    if (m.who === "guest") { box.append(el("div", { class: "row guest" }, el("div", { class: "bubble", text: m.text }))); return; }
+    const verified = m.path === "model" || m.path === "fast";
+    const bubble = el("div", { class: "bubble", tabindex: "0", role: "button", "aria-label": "Show how this reply was made" }, rich(m.text, m.path === "model"));
+    const row = el("div", { class: "row bot" + (S.sel === i ? " sel" : "") }, bubble,
+      el("div", { class: "meta" }, el("span", { class: "pill " + m.path, text: PATH_LABEL[m.path] || m.path }),
+        el("span", { text: fmtMs(m.latency_ms) }), verified ? null : null));
+    const pick = () => { S.sel = i; renderMsgs(); renderScenes(); };
+    bubble.addEventListener("click", pick);
+    bubble.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    box.append(row);
+  });
+  if (S.busy) box.append(el("div", { class: "row bot" }, el("div", { class: "bubble typing", "aria-label": "typing" }, el("i"), el("i"), el("i"))));
+  box.scrollTop = box.scrollHeight;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+
+async function send(text) {
+  text = (text ?? "").trim();
+  if (S.busy) return;
+  if (!text && S.items.length === 0) text = "";
+  S.items.push({ who: "guest", text: text || "(empty message)" });
+  S.busy = true; $("send").disabled = true; renderMsgs();
+  try {
+    const r = await api("/api/message", { guest_id: S.gid, text });
+    S.items.push({ who: "bot", text: r.reply.text, path: r.reply.path, latency_ms: r.reply.latency_ms, cost_usd: r.reply.cost_usd,
+      handoff: r.reply.handoff, trace: r.trace, calls: r.calls, state: r.state });
+    S.sel = S.items.length - 1;
+    if (r.owner_summary) { S.inbox.unshift({ time: new Date().toLocaleTimeString(), text: r.owner_summary, reason: r.reply.handoff, said: r.reply.text }); renderInbox(); }
+    $("banner").hidden = true;
+  } catch (e) {
+    $("banner").hidden = false; $("banner").textContent = "Could not reach the bot: " + e.message;
+  }
+  S.busy = false; $("send").disabled = false; renderMsgs(); renderScenes(); $("input").focus();
+}
+
+/* ---------- behind the scenes ---------- */
+function stat(k, v, small) { return el("div", { class: "stat" }, el("div", { class: "k", text: k }), el("div", { class: "v" }, v, small ? el("small", { text: " " + small }) : null)); }
+
+function renderScenes() {
+  const host = $("scenes"); host.replaceChildren();
+  const m = S.items[S.sel];
+  if (!m || m.who !== "bot") { host.append(el("div", { class: "empty" }, "Send a message, then click a bot reply to see how it was made.")); return; }
+  const dry = S.info && S.info.mode === "dry-run";
+  const models = [...new Set(m.calls.map((c) => c.model))];
+
+  host.append(el("div", { class: "summary" },
+    stat("Route", el("span", { class: "pill " + m.path, text: PATH_LABEL[m.path] })),
+    stat("Total time", fmtMs(m.latency_ms)),
+    stat("AI calls", String(m.calls.length), m.calls.length ? "" : "none needed"),
+    stat("Cost", fmtCost(m.cost_usd, dry), dry ? "" : "est."),
+    stat("Answered by", models.length ? models.join(", ") : "code only")));
+
+  if (m.calls.length) {
+    const exMs = m.calls.filter((c) => c.purpose === "extract").reduce((a, c) => a + c.latency_ms, 0);
+    const rpMs = m.calls.filter((c) => c.purpose === "reply").reduce((a, c) => a + c.latency_ms, 0);
+    const other = Math.max(m.latency_ms - exMs - rpMs, 0), tot = Math.max(m.latency_ms, 1);
+    const seg = (cls, ms) => el("i", { class: cls, style: `width:${(ms / tot * 100).toFixed(2)}%` });
+    host.append(el("div", { class: "bar", role: "img", "aria-label": "Time split" }, seg("e", exMs), seg("r", rpMs), seg("c", other)),
+      el("div", { class: "legend" },
+        el("span", {}, el("b", { class: "e", style: "background:var(--ai)" }), "Extract (AI) " + fmtMs(exMs)),
+        el("span", {}, el("b", { style: "background:#9b79e8" }), "Reply (AI) " + fmtMs(rpMs)),
+        el("span", {}, el("b", { style: "background:var(--code)" }), "Everything else (code) " + fmtMs(other))));
+  } else {
+    host.append(el("div", { class: "legend" }, "No AI was involved in this reply, so it is effectively instant and costs nothing."));
+  }
+
+  const byStep = {};
+  m.trace.forEach((t) => (byStep[t.step] = byStep[t.step] || []).push(t));
+  const exCalls = m.calls.filter((c) => c.purpose === "extract"), rpCalls = m.calls.filter((c) => c.purpose === "reply");
+  const list = el("ol", { class: "steps" });
+  STEPS.forEach((st) => {
+    if (st.id === "send" && byStep.handoff) list.append(stepRow({ id: "handoff", label: "Hand off to owner", who: "code", blurb: "" }, byStep.handoff, m, exCalls, rpCalls));
+    list.append(stepRow(st, byStep[st.id], m, exCalls, rpCalls));
+  });
+  host.append(list);
+
+  host.append(el("h3", { text: "What the bot remembers about this guest" }));
+  const s = m.state, kv = el("dl", { class: "kv memory" });
+  [["Check-in", s.check_in], ["Check-out", s.check_out], ["Nights", s.nights], ["Guests", s.guests], ["Pets", s.pets],
+   ["Room preference", s.room_pref], ["Language", s.language]].forEach(([k, v]) =>
+    kv.append(el("dt", { text: k }), el("dd", { text: v === null || v === undefined ? "not given yet" : String(v) })));
+  host.append(kv, el("p", { class: "caption", text: "Dates and counts here are written by code. A later message such as “change it to…” overwrites them, so the latest dates always win." }));
+}
+
+function stepRow(st, entries, m, exCalls, rpCalls) {
+  const ran = entries && entries.length;
+  let cls = "step";
+  if (!ran) cls += " skipped";
+  else {
+    const stat = entries[entries.length - 1].status;
+    if (stat === "fail" || stat === "failed") cls += " bad";
+    else if (stat === "handoff" || stat === "flagged") cls += " warn";
+    else if (st.who === "model" && stat === "ok") cls += " model";
+  }
+  const icon = !ran ? "–" : /fail/.test(entries[entries.length - 1].status) ? "✕" : /handoff|flagged/.test(entries[entries.length - 1].status) ? "!" : "✓";
+  const body = el("div");
+  body.append(el("div", { class: "title" }, st.label, el("span", { class: "who " + st.who, text: st.who === "model" ? "AI" : "CODE" })));
+  if (!ran) body.append(el("div", { class: "blurb", text: st.id === "handoff" ? "" : "Skipped. " + st.blurb }));
+  else entries.forEach((t, idx) => body.append(el("div", { class: "detail" }, detail(st.id, t, idx, m, exCalls, rpCalls))));
+  return el("li", { class: cls }, el("div", { class: "dot", text: icon }), body);
+}
+
+function callLine(c) {
+  return el("div", { class: "call", text: `${c.model} · ${fmtMs(c.latency_ms)} · ${c.input_tokens + c.cache_read_tokens} in / ${c.output_tokens} out` + (c.cache_read_tokens ? ` (${c.cache_read_tokens} cached)` : "") + (c.attempts > 1 ? " · retried" : "") });
+}
+
+function detail(id, t, idx, m, exCalls, rpCalls) {
+  const out = [];
+  if (t.note) out.push(el("div", { class: "blurb", text: t.note }));
+  const d = t.data || {};
+  if (id === "guard" && (d.injection || d.abuse || d.truncated)) out.push(el("div", {}, d.injection ? el("span", { class: "tag badtxt", text: "manipulation attempt" }) : null, d.abuse ? el("span", { class: "tag badtxt", text: "abuse" }) : null, d.truncated ? el("span", { class: "tag", text: "truncated to 600 characters" }) : null));
+  if (id === "fastpath" && d.topics) out.push(el("div", {}, d.topics.map((x) => el("span", { class: "tag", text: x }))));
+  if (id === "extract") {
+    if (exCalls[0]) out.push(callLine(exCalls[0]));
+    const kv = el("dl", { class: "kv" });
+    Object.entries(d.enquiry || {}).forEach(([k, v]) => kv.append(el("dt", { text: FIELD_LABELS[k] || k }), el("dd", { text: Array.isArray(v) ? v.join(", ") : String(v) })));
+    out.push(kv, el("p", { class: "caption", text: "Missing fields stay empty. The AI is told never to guess a date; code decides what to do next." }));
+  }
+  if (id === "facts" && d.facts) out.push(el("pre", { class: "pre", text: d.facts }), el("p", { class: "caption", text: "Computed by code from data/. This is the only place a price or date can come from, and exactly what the AI is handed." }));
+  if (id === "reply") {
+    if (rpCalls[idx]) out.push(callLine(rpCalls[idx]));
+    out.push(el("div", { class: "quote", text: d.text || "(empty)" }));
+  }
+  if (id === "verify") {
+    if (d.problems) out.push(el("ul", {}, d.problems.map((p) => el("li", { class: "badtxt", text: p }))));
+    else out.push(el("div", { class: "good", text: "Passed: every amount, date and count matches the facts." }));
+  }
+  return out;
+}
+
+/* ---------- owner inbox ---------- */
+function renderInbox() {
+  const host = $("inbox"), c = $("ocount");
+  c.hidden = !S.inbox.length; c.textContent = S.inbox.length;
+  host.replaceChildren();
+  if (!S.inbox.length) { host.append(el("div", { class: "empty", text: "Nothing yet. When the bot is unsure (discounts, events, odd requests, manipulation attempts) it stops and sends the owner a summary like this." })); return; }
+  S.inbox.forEach((i) => host.append(el("div", { class: "card inbox-item" },
+    el("div", { class: "t", text: i.time + " · reason: " + i.reason }), el("pre", { class: "pre", text: i.text }))));
+}
+
+/* ---------- data tab ---------- */
+async function loadData() {
+  const host = $("p-data");
+  try {
+    const d = await api("/api/data");
+    host.replaceChildren();
+    host.append(el("p", { class: "blurb", text: "Everything the code reads, from spreadsheets the owner can edit. Prices and availability in replies come only from here. (Discount rules and owner details are never shown to the AI or here.)" }));
+    host.append(el("h3", { text: "Rooms" }), table(["Room", "Type", "Sleeps"], d.rooms.map((r) => [r.name, r.type, String(r.capacity)]), [2]));
+    host.append(el("h3", { text: "Nightly rates (INR per room, no GST added)" }),
+      table(["Room", "Season", "Weekday", "Weekend", "Holiday"], d.rates.map((r) => [r.room, r.season, r.weekday, r.weekend, r.holiday].map(String)), [2, 3, 4]),
+      el("p", { class: "caption", text: "Holiday beats weekend (Fri and Sat nights) beats weekday. Season: peak Oct–Jan, regular Feb–May, off Jun–Sep." }));
+    host.append(el("h3", { text: "Holiday periods" }), table(["Period", "From", "To"], d.periods.filter((p) => p.kind === "holiday").map((p) => [p.name, p.start, p.end])));
+    host.append(el("h3", { text: "Availability, next 3 weeks" }));
+    const t = el("table", { class: "avail" });
+    const head = el("tr", {}, el("th"));
+    d.days.forEach((x) => head.append(el("th", { class: "dh" + (x.holiday ? " hol" : x.weekend ? " we" : ""), title: x.date + (x.holiday ? " · " + x.holiday : "") }, String(x.dom), el("br"), x.dow[0])));
+    t.append(head);
+    d.rooms_order.forEach((rid) => {
+      const room = d.rooms.find((r) => r.id === rid), row = el("tr", {}, el("td", { class: "room", text: room.name }));
+      d.grid[rid].forEach((s, i) => row.append(el("td", {}, el("div", { class: "cell " + (s === "open" ? "" : s), title: d.days[i].date + ": " + s }))));
+      t.append(row);
+    });
+    host.append(el("div", { class: "scroll" }, t), el("div", { class: "key" },
+      el("span", {}, el("i", { style: "background:var(--ok-bg)" }), "open"), el("span", {}, el("i", { style: "background:var(--bad-bg)" }), "booked"),
+      el("span", {}, el("i", { style: "background:var(--warn-bg)" }), "weekend night"), el("span", {}, el("i", { style: "background:var(--ai-bg)" }), "holiday")));
+    host.append(el("details", { class: "rules" }, el("summary", { text: "rules.md: the only things the bot may say" }), el("pre", { class: "pre", text: d.rules })));
+    S.dataLoaded = true;
+  } catch (e) { host.replaceChildren(el("div", { class: "empty", text: "Could not load data: " + e.message })); }
+}
+function table(heads, rows, numCols = []) {
+  const t = el("table"), tr = el("tr");
+  heads.forEach((h, i) => tr.append(el("th", { class: numCols.includes(i) ? "n" : "", text: h })));
+  t.append(tr);
+  rows.forEach((r) => { const x = el("tr"); r.forEach((c, i) => x.append(el("td", { class: numCols.includes(i) ? "n" : "", text: c }))); t.append(x); });
+  return el("div", { class: "scroll" }, t);
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  ["scenes", "owner", "data", "how"].forEach((n) => ($("p-" + n).hidden = n !== b.dataset.tab));
+  if (b.dataset.tab === "data" && !S.dataLoaded) loadData();
+}));
+$("form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("input").value; $("input").value = ""; send(v); });
+$("reset").addEventListener("click", async () => {
+  try { await api("/api/reset", { guest_id: S.gid }); } catch (_) {}
+  S.items = []; S.sel = null; S.inbox = []; renderMsgs(); renderScenes(); renderInbox();
+});
+$("theme").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("theme", next); } catch (_) {}
+});
+try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+
+(async function init() {
+  renderMsgs(); renderInbox();
+  try {
+    const info = await api("/api/info"); S.info = info;
+    $("prop").textContent = info.property; $("title").textContent = info.property + ": concierge demo";
+    const mode = $("mode");
+    if (info.mode === "live") { mode.className = "badge live"; mode.textContent = "Live AI · " + info.chain.map((c) => c.split(":")[1]).slice(0, 2).join(" → ") + (info.chain.length > 2 ? " → …" : ""); mode.title = "Fallback chain: " + info.chain.join(" → "); }
+    else { mode.className = "badge dry"; mode.textContent = "Dry-run · stubbed AI"; mode.title = "No API calls. The AI steps use a simple stand-in so you can see the workflow."; }
+    const chips = $("chips"); let last = null;
+    info.samples.forEach((s) => {
+      if (s.group !== last) { chips.append(el("h4", { text: s.group })); last = s.group; }
+      const b = el("button", { class: "chip", type: "button", text: s.text }); b.addEventListener("click", () => send(s.text)); chips.append(b);
+    });
+  } catch (e) { $("banner").hidden = false; $("banner").textContent = "Can’t reach the demo server: " + e.message; }
+})();
+</script>
+</body>
+</html>

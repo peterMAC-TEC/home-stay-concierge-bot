@@ -53,7 +53,18 @@ notepad .env   # set GROQ_API_KEY=... and/or GEMINI_API_KEY=...
 Type a guest message per line. Each reply shows `[path  latency  cost  model calls]`; a latency/cost summary prints on exit.
 Logs go to `logs/bot.log` and `logs/calls.jsonl` (one line per model call). Phone numbers are masked to the last 4 digits.
 
-## Demo script
+## Visual demo (web UI)
+
+A phone-style chat on the left; on the right, a live view of how each reply was made: which workflow steps ran (code vs AI), the fields the AI extracted, the facts block that is the only source of numbers, the verifier's verdict, the model that answered with its latency and cost, the owner's phone (handoff summaries), the spreadsheets the code reads, and a plain-language "How it works" tab. Click any bot reply to inspect it. Pre-written sample messages cover the fast path, quotes, Hinglish and Kannada, and the safety handoffs.
+
+```powershell
+.\.venv\Scripts\python -m homestay.channels.web --dry-run --open   # no API key needed (stubbed AI)
+.\.venv\Scripts\python -m homestay.channels.web --open             # real models from your .env
+```
+
+Open http://127.0.0.1:8765/ if `--open` does not launch a browser. It is standard library only, binds to localhost, and never exposes `discounts.csv` or `owner.yaml`. For a live demo to others, share your screen or run it on a machine they can reach; it is not meant to be exposed to the internet (no auth, no rate limiting: that is phase C).
+
+## Demo script (terminal)
 
 ```powershell
 .\.venv\Scripts\python -m homestay.channels.cli --dry-run --today 2026-11-18

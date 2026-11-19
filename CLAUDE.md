@@ -16,6 +16,7 @@ Guest-enquiry bot for a small Coorg homestay. Python 3.12, async, Pydantic v2, A
 - Tests: `.\.venv\Scripts\python -m pytest`  (no network)
 - Lint: `.\.venv\Scripts\python -m ruff check src tests`
 - CLI (stub model): `.\.venv\Scripts\python -m homestay.channels.cli --dry-run --today 2026-11-18`
+- Demo web UI: `.\.venv\Scripts\python -m homestay.channels.web [--dry-run] [--open]` (localhost:8765; stdlib only; UI is `src/homestay/channels/web_ui/index.html`; step trace comes from `Reply.trace` in `flow/conversation.py`)
 - Evals: `.\.venv\Scripts\python tests\evals\run_evals.py [--dry-run] [--repeat N]`
 
 ## Gotchas
