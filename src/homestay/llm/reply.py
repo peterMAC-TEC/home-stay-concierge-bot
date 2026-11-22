@@ -30,8 +30,10 @@ def build_user_message(facts: Facts, state: State, text: str, lang: str, problem
     history = "\n".join(f"{role}: {t}" for role, t in state.history) or "(none)"
     fix = ""
     if problems:
-        fix = ("\nYOUR PREVIOUS REPLY WAS REJECTED: " + "; ".join(problems[:4]) +
-               ". Rewrite using ONLY values that appear in FACTS or RULES.")  # fmt: skip
+        fix = (
+            "\nYOUR PREVIOUS REPLY WAS REJECTED: " + "; ".join(problems[:4])
+            + ". Rewrite it fixing this: use ONLY values that appear in FACTS or RULES, and write in reply_language."
+        )
     return (
         f"<facts>\n{facts.render()}\n</facts>\n"
         f"known_state: {state.brief()}\n"

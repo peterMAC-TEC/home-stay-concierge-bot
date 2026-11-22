@@ -97,7 +97,7 @@
   .count { margin-left: 6px; background: var(--warn); color: var(--surface); border-radius: 999px; padding: 0 7px; font-size: 11px; }
   .pane { padding: 16px; }
   .pane[hidden] { display: none; }
-  .empty { color: var(--muted); padding: 28px 8px; text-align: center; }
+  .empty { color: var(--muted); padding: 28px 8px; text-align: center; white-space: pre-line; }
 
   .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
   .stat { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
@@ -164,6 +164,20 @@
   .flow span.s.model { background: var(--ai-bg); color: var(--ai); }
   .flow span.a { color: var(--muted); }
   .banner { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 13.5px; }
+  .banner.info { background: var(--ai-bg); color: var(--ai); }
+  .card.notice { border-left: 4px solid var(--accent); background: var(--surface); margin-bottom: 14px; }
+  .card.notice .nt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin-bottom: 3px; }
+  .replaybar { padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface); display: grid; gap: 6px; }
+  .replaybar[hidden], form.composer[hidden] { display: none; }
+  .rp-title { font-size: 13px; } .rp-title span { color: var(--muted); }
+  .rp-next { font-size: 13px; color: var(--muted); min-height: 20px; overflow-wrap: anywhere; }
+  .rp-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 650; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .chips.scns { display: grid; gap: 6px; padding-top: 4px; }
+  .scn { display: grid; gap: 2px; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .scn span { font-size: 12.5px; color: var(--muted); }
+  .scn:hover, .scn.on { border-color: var(--accent); background: var(--surface); }
   .footer { color: var(--muted); font-size: 12px; margin: 14px 4px 0; }
   details.rules summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
 </style>
@@ -197,6 +211,7 @@
         <input id="input" type="text" placeholder="Type as the guest…" aria-label="Message" maxlength="600">
         <button id="send" type="submit">Send</button>
       </form>
+      <div class="replaybar" id="replaybar" hidden></div>
     </section>
 
     <section class="panel" aria-label="Behind the scenes">
@@ -240,6 +255,7 @@
   <p class="footer">Demo only. Rates, rooms and the owner are sample data. Costs shown are list-price estimates; free tiers cost nothing.</p>
 </div>
 
+<!--RECORDING-->
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -301,7 +317,17 @@ function renderMsgs() {
   box.scrollTop = box.scrollHeight;
 }
 
+/* ---------- replay mode: when a recording is embedded, nothing calls a server or an AI ---------- */
+const REC = window.__RECORDING__ || null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function replayApi(path) {
+  if (path === "/api/info") return REC.info;
+  if (path === "/api/data") return REC.data;
+  if (path === "/api/message") { const r = S.replayNext; await sleep(Math.min(r.response.reply.latency_ms, 1500) + 350); return r.response; }
+  return { ok: true };
+}
 async function api(path, body) {
+  if (REC) return replayApi(path, body);
   const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
@@ -316,7 +342,7 @@ async function send(text) {
   try {
     const r = await api("/api/message", { guest_id: S.gid, text });
     S.items.push({ who: "bot", text: r.reply.text, path: r.reply.path, latency_ms: r.reply.latency_ms, cost_usd: r.reply.cost_usd,
-      handoff: r.reply.handoff, trace: r.trace, calls: r.calls, state: r.state });
+      handoff: r.reply.handoff, trace: r.trace, calls: r.calls, state: r.state, notice: S.replayNext ? S.replayNext.notice : null });
     S.sel = S.items.length - 1;
     if (r.owner_summary) { S.inbox.unshift({ time: new Date().toLocaleTimeString(), text: r.owner_summary, reason: r.reply.handoff, said: r.reply.text }); renderInbox(); }
     $("banner").hidden = true;
@@ -332,9 +358,13 @@ function stat(k, v, small) { return el("div", { class: "stat" }, el("div", { cla
 function renderScenes() {
   const host = $("scenes"); host.replaceChildren();
   const m = S.items[S.sel];
-  if (!m || m.who !== "bot") { host.append(el("div", { class: "empty" }, "Send a message, then click a bot reply to see how it was made.")); return; }
+  if (!m || m.who !== "bot") {
+    host.append(el("div", { class: "empty" }, REC ? "Press “Send next” under the chat to play the first message.\nThen click any bot reply to see how it was made." : "Send a message, then click a bot reply to see how it was made."));
+    return;
+  }
   const dry = S.info && S.info.mode === "dry-run";
   const models = [...new Set(m.calls.map((c) => c.model))];
+  if (m.notice) host.append(el("div", { class: "card notice" }, el("div", { class: "nt", text: "What to notice" }), el("div", { text: m.notice })));
 
   host.append(el("div", { class: "summary" },
     stat("Route", el("span", { class: "pill " + m.path, text: PATH_LABEL[m.path] })),
@@ -468,6 +498,49 @@ function table(heads, rows, numCols = []) {
   return el("div", { class: "scroll" }, t);
 }
 
+/* ---------- replay controls ---------- */
+function resetChat() { S.auto = false; S.items = []; S.sel = null; S.inbox = []; renderMsgs(); renderScenes(); renderInbox(); }
+function startScenario(i, collapse = true) {
+  resetChat(); S.scn = i; S.pos = 0; renderReplay();
+  if (collapse) document.querySelector("details.try").open = false;  // give the chat the room
+}
+async function stepNext() {
+  const sc = REC.scenarios[S.scn];
+  if (!sc || S.pos >= sc.messages.length || S.busy) return;
+  S.replayNext = sc.messages[S.pos++]; renderReplay();
+  await send(S.replayNext.guest); renderReplay();
+}
+async function playAll() {
+  S.auto = true; renderReplay();
+  while (S.auto && S.pos < REC.scenarios[S.scn].messages.length) { await stepNext(); if (S.auto) await sleep(1100); }
+  S.auto = false; renderReplay();
+}
+function renderReplay() {
+  const bar = $("replaybar"); bar.replaceChildren();
+  const sc = REC.scenarios[S.scn], n = sc.messages.length, done = S.pos >= n;
+  const nextText = done ? "End of this scenario" : "Next: “" + sc.messages[S.pos].guest.slice(0, 70) + "”";
+  const btn = (label, fn, primary, disabled) => { const b = el("button", { type: "button", class: "btn" + (primary ? " primary" : ""), text: label }); b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
+  bar.append(el("div", { class: "rp-title" }, el("b", { text: sc.title }), el("span", { text: `  ·  ${S.pos} of ${n} played` })),
+    el("div", { class: "rp-next", text: nextText }),
+    el("div", { class: "rp-btns" },
+      btn("Send next ▶", stepNext, true, done || S.busy || S.auto),
+      S.auto ? btn("Pause", () => { S.auto = false; renderReplay(); }) : btn("Play all", playAll, false, done || S.busy),
+      btn("Restart", () => startScenario(S.scn))));
+  document.querySelectorAll(".scn").forEach((c, i) => c.classList.toggle("on", i === S.scn));
+}
+function setupReplay() {
+  $("form").hidden = true; $("replaybar").hidden = false; $("reset").hidden = true;
+  const ban = $("banner"); ban.hidden = false; ban.className = "banner info";
+  ban.textContent = "This is a replay of a real run recorded on " + REC.recorded_at + " (" + REC.info.chain.join(" → ") + "). Nothing on this page calls an AI or a server.";
+  document.querySelector("details.try summary").textContent = "Scenarios";
+  const chips = $("chips"); chips.className = "chips scns";
+  REC.scenarios.forEach((sc, i) => {
+    const card = el("button", { type: "button", class: "scn" }, el("b", { text: sc.title }), el("span", { text: sc.blurb }));
+    card.addEventListener("click", () => startScenario(i)); chips.append(card);
+  });
+  startScenario(0, false);
+}
+
 /* ---------- wiring ---------- */
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
@@ -493,7 +566,9 @@ try { const t = localStorage.getItem("theme"); if (t) document.documentElement.d
     $("prop").textContent = info.property; $("title").textContent = info.property + ": concierge demo";
     const mode = $("mode");
     if (info.mode === "live") { mode.className = "badge live"; mode.textContent = "Live AI · " + info.chain.map((c) => c.split(":")[1]).slice(0, 2).join(" → ") + (info.chain.length > 2 ? " → …" : ""); mode.title = "Fallback chain: " + info.chain.join(" → "); }
+    else if (info.mode === "replay") { mode.className = "badge live"; mode.textContent = "Recorded session"; mode.title = "A replay of a real run. Nothing here calls an AI."; }
     else { mode.className = "badge dry"; mode.textContent = "Dry-run · stubbed AI"; mode.title = "No API calls. The AI steps use a simple stand-in so you can see the workflow."; }
+    if (REC) { setupReplay(); return; }
     const chips = $("chips"); let last = null;
     info.samples.forEach((s) => {
       if (s.group !== last) { chips.append(el("h4", { text: s.group })); last = s.group; }

@@ -199,3 +199,26 @@ def test_bare_dates_after_a_rates_question_are_not_off_topic():
 def test_state_brief_has_no_private_data():
     s = State(guests=2)
     assert "owner" not in s.brief() and "floor" not in s.brief()
+
+
+async def test_wrong_language_reply_is_retried_once_then_accepted(bot):
+    bot.stub.extract_fixtures.append(fixture(check_in="2026-12-07", check_out="2026-12-09", guests=2, language="hinglish"))
+    bot.stub.reply_overrides += ["₹7,000 total for 2 nights for 2 guests.",  # English: rejected once
+                                 "Aapke 2 nights ka total ₹7,000 hai. Kaun sa room chahiye?"]  # fmt: skip
+    r = await bot.handle(msg("7 se 9 dec 2 log ke liye rate kya hai?"))
+    assert r.path == "model" and "hai" in r.text and r.calls == 3  # extract + English reply + Hinglish reply
+    assert [t["status"] for t in r.trace if t["step"] == "verify"] == ["fail", "pass"]
+
+
+async def test_wrong_language_twice_is_still_sent_because_numbers_are_safe(bot):
+    bot.stub.extract_fixtures.append(fixture(check_in="2026-12-07", check_out="2026-12-09", guests=2, language="hinglish"))
+    bot.stub.reply_overrides += ["₹7,000 total for 2 nights.", "It is ₹7,000 for 2 nights."]
+    r = await bot.handle(msg("7 se 9 dec 2 log ke liye rate kya hai?"))
+    assert r.path == "model" and "₹7,000" in r.text  # no handoff just for language
+
+
+async def test_a_wrong_price_still_hands_off_regardless_of_language(bot):
+    bot.stub.extract_fixtures.append(fixture(check_in="2026-12-07", check_out="2026-12-09", guests=2, language="hinglish"))
+    bot.stub.reply_overrides += ["Aapke liye ₹9,999 hai.", "Aapke liye ₹8,888 hai."]
+    r = await bot.handle(msg("7 se 9 dec 2 log ke liye rate kya hai?"))
+    assert r.handoff == "verification_failed"

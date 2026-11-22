@@ -87,3 +87,26 @@ def test_indian_grouping_matches(data):
     from homestay.models import inr
 
     assert verify(f"For 8 guests it is {inr(total)} for 7 nights, 2 rooms.", f, data) == []
+
+
+def test_language_problem_checks_hinglish_and_kannada_only():
+    from homestay.guard.verify import language_problem
+
+    assert language_problem("₹7,000 total for 2 nights for 2 guests.", "hinglish")
+    assert language_problem("Aapke 2 nights ka total ₹7,000 hai. Kaun sa room chahiye?", "hinglish") is None
+    assert language_problem("₹7,000 for 2 nights.", "kn")
+    assert language_problem("₹7,000 ಒಟ್ಟು 2 ರಾತ್ರಿ", "kn") is None
+    assert language_problem("₹7,000 for 2 nights.", "en") is None  # English needs no check
+
+
+def test_availability_claims_must_match_the_facts(data):
+    f = build_facts(data, State(check_in=date(2026, 12, 24), check_out=date(2026, 12, 31), guests=8), ["availability"], date(2026, 11, 18)).facts
+    assert f.availability == "available"
+    total = f.options[0].total
+    from homestay.models import inr
+
+    assert verify(f"The rooms are not free; the total for 2 rooms for 7 nights is {inr(total)}.", f, data)
+    assert verify(f"Sorry, fully booked, but {inr(total)} for 2 rooms.", f, data)
+    assert verify(f"Those rooms are unavailable. {inr(total)}.", f, data)
+    assert verify(f"Yes, 2 rooms are free for 7 nights at {inr(total)} in total.", f, data) == []
+    assert verify(f"Available: 2 rooms, {inr(total)} for 7 nights.", f, data) == []

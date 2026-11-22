@@ -10,6 +10,7 @@ import re
 import unicodedata
 
 from homestay.engine.data import Data
+from homestay.fastpath.matcher import detect_lang
 from homestay.models import Facts
 
 _MONTHS = {m: i for i, m in enumerate(
@@ -21,9 +22,24 @@ _NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _CURRENCY = re.compile(r"(?:₹|rs\.?|inr)\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:₹|rs\b|rupees|/-)", re.I)
 _NIGHTS = re.compile(r"(\d+)\s*-?\s*nights?\b", re.I)
 _ROOMS = re.compile(r"(\d+)\s*rooms?\b", re.I)
+_UNAVAILABLE = re.compile(
+    r"\b(?:not|isn't|aren't|wasn't|weren't|no longer)\s+(?:currently\s+|all\s+)?(?:free|available|open|vacant)\b"
+    r"|\bunavailable\b|\bfully\s+booked\b|\bsold\s+out\b|\bno\s+(?:rooms?\s+)?availability\b|\bnot\s+free\b",
+    re.I,
+)
 _WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
           "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}  # fmt: skip
 _WORD_NOUN = re.compile(r"\b(" + "|".join(_WORDS) + r")\s+(nights?|rooms?|guests?|people|persons|adults)\b", re.I)
+
+
+def language_problem(text: str, lang: str) -> str | None:
+    """Soft check that a reply follows the guest's language. Only Hinglish and Kannada are checked:
+    English needs no check, and a wrong-language reply is still safe (numbers are verified separately)."""
+    if lang == "kn" and not any("ಀ" <= c <= "೿" for c in text):
+        return "the reply must be in Kannada, because the guest wrote in Kannada"
+    if lang == "hinglish" and detect_lang(text) != "hinglish":
+        return "the reply must be in Hinglish (Hindi in Roman script mixed with English)"
+    return None
 
 
 def _to_ascii_digits(s: str) -> str:
@@ -88,6 +104,10 @@ def verify(reply: str, facts: Facts, data: Data) -> list[str]:
             problems.append(f"'{m.group(0)}' does not match the facts")
         elif noun[0] in "gpa" and n not in ints:
             problems.append(f"'{m.group(0)}' is not in the facts")
+
+    # 4b. Availability claims must match: never tell a guest rooms are taken when the facts say they are free.
+    if facts.availability == "available" and _UNAVAILABLE.search(text):
+        problems.append("says the rooms are unavailable, but the facts say they are available")
 
     # 5. Room rates neither add nor include GST/tax: block any claim that they do. ("No GST is added" is fine.)
     t = r"(?:gst|taxes|tax)"

@@ -21,7 +21,7 @@ from homestay.fastpath.matcher import match as fast_match
 from homestay.fastpath.templates import REDIRECT, pick
 from homestay.flow import handoff as ho
 from homestay.guard.injection import sanitize
-from homestay.guard.verify import verify
+from homestay.guard.verify import language_problem, verify
 from homestay.llm.client import LLMUnavailable
 from homestay.llm.extract import extract
 from homestay.llm.reply import write_reply
@@ -190,6 +190,8 @@ class Bot:
                 return self._handoff(msg, state, data, clean.text, "model_unavailable", lang, trace=trace)
             _step(trace, "reply", "ok", f"attempt {attempt}", text=out, attempt=attempt)
             problems = verify(out, facts, data) if out else ["empty reply"]
+            if not problems and attempt == 1 and (lp := language_problem(out, lang)):
+                problems = [lp]  # one retry for the wrong language; on the second try it is accepted (numbers are safe)
             if not problems:
                 _step(trace, "verify", "pass", "every amount, date and count matches the facts", attempt=attempt)
                 if problem_date:
