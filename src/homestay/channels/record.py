@@ -85,6 +85,7 @@ def _tokens(resp: dict) -> int:
 def record(app: App, tpm: int, dry_run: bool) -> dict[str, Any]:
     info = app.info()
     info.update(mode="replay", samples=[])
+    # NOTE: the scripted scenarios below contain fixed dates; re-check them if today's date has moved on.
     scenarios = []
     for sc in SCENARIOS:
         gid = f"rec-{sc['id']}"

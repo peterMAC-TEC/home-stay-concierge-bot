@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -15,11 +16,31 @@ from homestay.channels.web import App, make_handler
 
 @pytest.fixture(scope="module")
 def server():
+    # Pin "today": the tests send fixed dates (27-29 Nov 2026) that must never drift into the past.
+    old = os.environ.get("HOMESTAY_TODAY")
+    os.environ["HOMESTAY_TODAY"] = "2026-11-19"
     app = App(dry_run=True)
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()
+    if old is None:
+        os.environ.pop("HOMESTAY_TODAY", None)
+    else:
+        os.environ["HOMESTAY_TODAY"] = old
+
+
+def test_sample_messages_are_relative_to_today_and_never_in_the_past():
+    from datetime import date
+
+    from homestay.channels.web import samples
+
+    texts = [s["text"] for s in samples(date(2026, 12, 8))]  # a Tuesday
+    assert "Rates for 4 adults, 11 Dec to 13 Dec" in texts  # the coming Friday-Sunday
+    assert any("21 Dec to 23 Dec" in t for t in texts)  # a weekday stay the week after
+    assert any("21 ಡಿಸೆಂಬರ್" in t for t in texts)  # Kannada month names follow the date too
+    friday = [s["text"] for s in samples(date(2026, 12, 11))]  # on a Friday it means NEXT Friday, not today
+    assert "Rates for 4 adults, 18 Dec to 20 Dec" in friday
 
 
 def get(base, path):
